@@ -52,7 +52,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       })
       .catch((cause: unknown) => {
         if (version !== generation.current) return;
-        setSession(null);
+        if (
+          cause instanceof HttpError &&
+          (cause.status === 401 || cause.status === 403)
+        )
+          setSession(null);
         if (!(cause instanceof HttpError && cause.status === 401))
           setError(
             cause instanceof HttpError && cause.status === 403
@@ -80,9 +84,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     const visible = () => {
       if (document.visibilityState === 'visible') void refresh();
     };
-    const timer = setInterval(() => {
-      if (document.visibilityState === 'visible') void refresh();
-    }, 5 * 60 * 1000);
+    const timer = setInterval(
+      () => {
+        if (document.visibilityState === 'visible') void refresh();
+      },
+      5 * 60 * 1000,
+    );
     window.addEventListener('rafael-session-invalid', invalid);
     document.addEventListener('visibilitychange', visible);
     return () => {
@@ -151,6 +158,16 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     );
   return (
     <Context.Provider value={{ session, can, logout }}>
+      <div aria-live="polite">
+        {error && (
+          <div className="rf-notice" role="status">
+            No pudimos comprobar la sesión. Conservamos lo que estás editando.
+            <button className="rf-button" onClick={() => void refresh()}>
+              Reintentar conexión
+            </button>
+          </div>
+        )}
+      </div>
       {canVisit(pathname, can) ? (
         children
       ) : (
