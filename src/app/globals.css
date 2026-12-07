@@ -653,23 +653,80 @@ textarea::placeholder {
   color: #ff8585;
   font-variant-numeric: tabular-nums;
 }
+.rf-modal.rf-modal-carousel {
+  width: calc(100% - 120px);
+  max-width: 740px;
+  max-height: none;
+  overflow: visible;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.rf-modal.rf-modal-carousel-panel {
+  box-sizing: border-box;
+  width: 100%;
+  margin: 0;
+  max-height: 90dvh;
+  overflow: auto;
+}
 .rf-application-nav {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.rf-carousel-arrow {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #fff;
+  padding: 0;
+  box-sizing: border-box;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  position: sticky;
-  top: -26px;
-  background: #150a1b;
-  padding: 12px 0;
-  z-index: 2;
+  justify-content: center;
+  cursor: pointer;
+  pointer-events: auto;
+  box-shadow: none;
 }
-.rf-application-nav span {
-  color: var(--rf-muted);
-  font-size: 12px;
+.rf-carousel-previous {
+  left: -54px;
+}
+.rf-carousel-next {
+  right: -54px;
+}
+.rf-carousel-arrow:hover:not(:disabled) {
+  background: #51305e;
+}
+.rf-carousel-arrow:focus-visible {
+  outline: 3px solid #e5b3ff;
+  outline-offset: 3px;
+}
+.rf-carousel-arrow:disabled {
+  opacity: 0.5;
+  cursor: wait;
 }
 @media (max-width: 540px) {
-  .rf-application-nav span {
-    display: none;
+  .rf-modal.rf-modal-carousel {
+    width: calc(100% - 104px);
   }
+  .rf-modal.rf-modal-carousel-panel {
+    padding: 14px;
+  }
+  .rf-carousel-previous {
+    left: -48px;
+  }
+  .rf-carousel-next {
+    right: -48px;
+  }
+}
+
+.rf-carousel-arrow svg {
+  display: block;
+  flex: none;
 }

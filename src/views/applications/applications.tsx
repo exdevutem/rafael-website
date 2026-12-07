@@ -1,4 +1,5 @@
 'use client';
+import { loadNavigationPage } from './applicationNavigation';
 import VotingResults from './votingResults';
 import ApplicationActions from './applicationActions';
 import { useSession } from '@/shared/auth/session';
@@ -75,7 +76,7 @@ function ApplicationManagement() {
     const adjacent = navigation.items[selectedIndex + direction];
     if (adjacent) {
       setSelected(adjacent);
-      detail.current?.closest('dialog')?.scrollTo({ top: 0 });
+      detail.current?.closest('.rf-modal-carousel-panel')?.scrollTo({ top: 0 });
       return;
     }
     navigationLock.current = true;
@@ -84,18 +85,20 @@ function ApplicationManagement() {
       const remaining = navigation.items.filter(
         (item) => myVote !== 'sin_votar' || !item.mi_voto_emitido,
       ).length;
-      const nextOffset =
-        direction === 1
-          ? navigation.offset + remaining
-          : Math.max(0, navigation.offset - limit);
-      const page = await getApplications(
-        undefined,
+      const page = await loadNavigationPage(
+        direction,
+        { ...navigation, remaining },
         limit,
-        nextOffset,
-        state,
-        period,
-        search,
-        myVote,
+        (pageOffset) =>
+          getApplications(
+            undefined,
+            limit,
+            pageOffset,
+            state,
+            period,
+            search,
+            myVote,
+          ),
       );
       if (!page.postulaciones.length) {
         setNavigationError('No hay más postulaciones con estos filtros.');
@@ -103,14 +106,14 @@ function ApplicationManagement() {
       }
       setNavigation({
         items: page.postulaciones,
-        offset: nextOffset,
+        offset: page.offset,
         hasMore: page.hasMore,
       });
       setSelected(
         direction === 1 ? page.postulaciones[0] : page.postulaciones.at(-1)!,
       );
-      setOffset(nextOffset);
-      detail.current?.closest('dialog')?.scrollTo({ top: 0 });
+      setOffset(page.offset);
+      detail.current?.closest('.rf-modal-carousel-panel')?.scrollTo({ top: 0 });
     } catch (error) {
       setNavigationError(
         error instanceof Error
@@ -374,35 +377,61 @@ function ApplicationManagement() {
           onClose={() => {
             if (canLeave()) setSelected(null);
           }}
+          navigation={
+            <nav
+              className="rf-application-nav"
+              aria-label="Navegar postulaciones"
+            >
+              <button
+                type="button"
+                className="rf-carousel-arrow rf-carousel-previous"
+                aria-label="Postulación anterior"
+                title="Postulación anterior"
+                disabled={navigating}
+                onClick={() => void navigate(-1)}
+              >
+                <svg
+                  viewBox="0 0 24 24"
+                  width="24"
+                  height="24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.5"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                  focusable="false"
+                >
+                  <polyline points="15 6 9 12 15 18" />
+                </svg>
+              </button>
+              <button
+                type="button"
+                className="rf-carousel-arrow rf-carousel-next"
+                aria-label="Postulación siguiente"
+                title="Postulación siguiente"
+                disabled={navigating}
+                onClick={() => void navigate(1)}
+              >
+                <svg
+                  viewBox="0 0 24 24"
+                  width="24"
+                  height="24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.5"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                  focusable="false"
+                >
+                  <polyline points="9 6 15 12 9 18" />
+                </svg>
+              </button>
+            </nav>
+          }
         >
-          <nav
-            className="rf-application-nav"
-            aria-label="Navegar postulaciones"
-          >
-            <button
-              type="button"
-              className="rf-button"
-              disabled={
-                navigating || (selectedIndex <= 0 && navigation.offset === 0)
-              }
-              onClick={() => void navigate(-1)}
-            >
-              ← Anterior
-            </button>
-            <span>{navigating ? 'Cargando…' : 'Postulaciones filtradas'}</span>
-            <button
-              type="button"
-              className="rf-button"
-              disabled={
-                navigating ||
-                (selectedIndex === navigation.items.length - 1 &&
-                  !navigation.hasMore)
-              }
-              onClick={() => void navigate(1)}
-            >
-              Siguiente →
-            </button>
-          </nav>
+          {navigating && <p role="status">Cargando postulación…</p>}
           {navigationError && (
             <p className="rf-error" role="alert">
               {navigationError}
