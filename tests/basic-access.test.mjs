@@ -303,6 +303,7 @@ test('modal navigation changes candidate without closing and resets the candidat
       if (!(i in states)) states[i] = i === 7 ? first : i === 10 ? { items: [first, second], offset: 0, hasMore: false } : initial;
       return [states[i], (value) => { states[i] = typeof value === 'function' ? value(states[i]) : value; }];
     } },
+    './applicationNavigation': load('src/views/applications/applicationNavigation.ts', {}),
     './votingResults': { default: () => null }, './applicationActions': { default: () => null }, './periodForm': { default: () => null },
     '@/shared/auth/session': { useSession: () => ({ can: () => true }) },
     '@/shared/services/contentService': { getApplications: () => {}, getPeriods: () => {} },
@@ -320,12 +321,40 @@ test('modal navigation changes candidate without closing and resets the candidat
     return null;
   }
   const tree = render();
-  const nav = find(tree, (node) => node.type === 'nav');
+  const nav = find(tree, (node) => !!node.props?.navigation).props.navigation;
   const buttons = React.Children.toArray(nav.props.children).filter((node) => node.type === 'button');
-  assert.equal(buttons[0].props.disabled, true);
+  assert.equal(buttons[0].props.disabled, false);
   assert.equal(buttons[1].props.disabled, false);
   buttons[1].props.onClick();
   assert.equal(states[7].id, '2');
   const next = render();
   assert.ok(find(next, (node) => node.type === 'div' && String(node.key).includes('2')));
+});
+
+
+for (const [direction, offset, hasMore, total, expected] of [
+  [-1, 0, true, 23, [0, 20]], [1, 20, false, 23, [0]],
+  [-1, 0, false, 1, [0]], [1, 0, false, 1, [0]],
+  [1, 0, true, 23, [10]], [-1, 10, true, 23, [0]],
+]) {
+  test(`circular navigation ${direction} from ${offset}, total ${total}`, async () => {
+    const { loadNavigationPage } = load('src/views/applications/applicationNavigation.ts', {});
+    const calls = [];
+    const page = await loadNavigationPage(direction, { offset, remaining: 10, hasMore }, 10, async (start) => {
+      calls.push(start);
+      return { offset: start, totalPostulaciones: total, postulaciones: [{ id: String(start) }] };
+    });
+    assert.deepEqual(calls, expected);
+    assert.equal(page.offset, expected.at(-1));
+  });
+}
+
+test('empty filtered results do not cause a navigation loop', async () => {
+  const { loadNavigationPage } = load('src/views/applications/applicationNavigation.ts', {});
+  const calls = [];
+  const page = await loadNavigationPage(1, { offset: 10, remaining: 10, hasMore: true }, 10, async (offset) => {
+    calls.push(offset); return { offset, totalPostulaciones: 0, postulaciones: [] };
+  });
+  assert.deepEqual(calls, [20, 0]);
+  assert.deepEqual(page.postulaciones, []);
 });
