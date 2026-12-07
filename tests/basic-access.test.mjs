@@ -163,3 +163,45 @@ test('403 permission or CSRF denial and 503 do not silently log out a valid sess
     assert.equal(invalidations, 1);
   } finally { delete global.window; }
 });
+
+
+test('session refresh preserves vote resource and draft; changed permissions or candidate reload it', () => {
+  const callbacks = [];
+  let cursor = 0;
+  let allowed = true;
+  const loaders = [];
+  const { default: Actions } = load('src/views/applications/applicationActions.tsx', {
+    react: {
+      useCallback: (fn, deps) => {
+        const index = cursor++;
+        const previous = callbacks[index];
+        if (!previous || deps.some((value, i) => !Object.is(value, previous.deps[i])))
+          callbacks[index] = { fn, deps };
+        return callbacks[index].fn;
+      },
+      useState: (value) => [value, () => {}],
+      useRef: () => ({ current: null }),
+    },
+    '@/shared/auth/session': { useSession: () => ({ can: () => allowed }) },
+    '@/shared/services/api': { request: () => {} },
+    '@/shared/services/contentService': { getMembers: () => {} },
+    '@/shared/hooks/useResource': { useResource: (loader) => {
+      loaders.push(loader);
+      return { data: null, loading: false };
+    } },
+    '@/shared/hooks/useSave': { useSave: () => ({ busy: false }) },
+    '@/shared/components/ui/ui': ui,
+  });
+  const render = (id = '1') => {
+    cursor = 0;
+    Actions({ application: { id, estado_postulacion: 'pendiente' }, onChanged: () => {} });
+    return loaders.at(-2);
+  };
+  const original = render();
+  assert.equal(render(), original, 'unchanged permissions must not reset the vote resource on refresh');
+  allowed = false;
+  assert.notEqual(render(), original, 'revoked permissions must take effect');
+  allowed = true;
+  const restored = render();
+  assert.notEqual(render('2'), restored, 'another candidate must load its own vote');
+});
