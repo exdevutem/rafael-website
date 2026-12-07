@@ -93,7 +93,12 @@ function Details({ candidate }: { candidate: Candidate }) {
       {result.data && (
         <>
           <p>
-            A favor: {result.data.a_favor} · En contra: {result.data.en_contra}
+            A favor:{' '}
+            <strong className="rf-votes-for">{result.data.a_favor}</strong> · En
+            contra:{' '}
+            <strong className="rf-votes-against">
+              {result.data.en_contra}
+            </strong>
           </p>
           {result.data.data.map((v) => (
             <article key={v.id}>

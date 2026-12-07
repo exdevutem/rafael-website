@@ -32,11 +32,13 @@ export async function getApplications(
   state = '',
   period = '',
   search = '',
+  myVote = '',
 ): Promise<ApplicationPage> {
   const query = new URLSearchParams({
     limit: String(limit),
     offset: String(offset),
   });
+  if (myVote) query.set('mi_voto', myVote);
   if (state) query.set('estado', state);
   if (period) query.set('periodo_id', period);
   if (search.trim()) query.set('search', search.trim());
@@ -52,6 +54,7 @@ export async function getApplications(
   const clean = result.postulaciones.map((p) => ({
     id: p.id,
     periodo_id: p.periodo_id,
+    mi_voto_emitido: p.mi_voto_emitido,
     nombre_completo: p.nombre_completo,
     correo_institucional: p.correo_institucional,
     carrera: p.carrera,

@@ -2,7 +2,7 @@
 import VotingResults from './votingResults';
 import ApplicationActions from './applicationActions';
 import { useSession } from '@/shared/auth/session';
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { getApplications, getPeriods } from '@/shared/services/contentService';
 import { useResource } from '@/shared/hooks/useResource';
 import { dateLabel } from '@/shared/constants/content';
@@ -29,13 +29,14 @@ function ApplicationManagement() {
   const [query, setQuery] = useState(''),
     [search, setSearch] = useState(''),
     [state, setState] = useState(''),
-    [period, setPeriod] = useState('');
+    [period, setPeriod] = useState(''),
+    [myVote, setMyVote] = useState('');
   const [limit, setLimit] = useState(10),
     [offset, setOffset] = useState(0);
   const loader = useCallback(
     (signal: AbortSignal) =>
-      getApplications(signal, limit, offset, state, period, search),
-    [limit, offset, state, period, search],
+      getApplications(signal, limit, offset, state, period, search, myVote),
+    [limit, offset, state, period, search, myVote],
   );
   const resource = useResource(loader),
     periods = useResource(getPeriods);
@@ -43,6 +44,84 @@ function ApplicationManagement() {
   const [form, setForm] = useState<{ period?: Period } | null>(null);
   const [success, setSuccess] = useState('');
   const entries = resource.data?.postulaciones ?? [];
+  const [navigation, setNavigation] = useState<{
+    items: Application[];
+    offset: number;
+    hasMore: boolean;
+  }>({ items: [], offset: 0, hasMore: false });
+  const [navigating, setNavigating] = useState(false);
+  const [navigationError, setNavigationError] = useState('');
+  const navigationLock = useRef(false);
+  const detail = useRef<HTMLDivElement>(null);
+  const selectedIndex = navigation.items.findIndex(
+    (item) => item.id === selected?.id,
+  );
+  function canLeave() {
+    if (navigationLock.current) return false;
+    if (detail.current?.querySelector('form[aria-busy="true"]')) {
+      setNavigationError('Espera a que termine de guardarse la operación.');
+      return false;
+    }
+    return (
+      !detail.current?.querySelector('form[data-dirty="true"]') ||
+      window.confirm(
+        'Tienes cambios sin guardar. ¿Quieres descartarlos y continuar?',
+      )
+    );
+  }
+  async function navigate(direction: -1 | 1) {
+    if (!canLeave()) return;
+    setNavigationError('');
+    const adjacent = navigation.items[selectedIndex + direction];
+    if (adjacent) {
+      setSelected(adjacent);
+      detail.current?.closest('dialog')?.scrollTo({ top: 0 });
+      return;
+    }
+    navigationLock.current = true;
+    setNavigating(true);
+    try {
+      const remaining = navigation.items.filter(
+        (item) => myVote !== 'sin_votar' || !item.mi_voto_emitido,
+      ).length;
+      const nextOffset =
+        direction === 1
+          ? navigation.offset + remaining
+          : Math.max(0, navigation.offset - limit);
+      const page = await getApplications(
+        undefined,
+        limit,
+        nextOffset,
+        state,
+        period,
+        search,
+        myVote,
+      );
+      if (!page.postulaciones.length) {
+        setNavigationError('No hay más postulaciones con estos filtros.');
+        return;
+      }
+      setNavigation({
+        items: page.postulaciones,
+        offset: nextOffset,
+        hasMore: page.hasMore,
+      });
+      setSelected(
+        direction === 1 ? page.postulaciones[0] : page.postulaciones.at(-1)!,
+      );
+      setOffset(nextOffset);
+      detail.current?.closest('dialog')?.scrollTo({ top: 0 });
+    } catch (error) {
+      setNavigationError(
+        error instanceof Error
+          ? error.message
+          : 'No pudimos cargar la postulación.',
+      );
+    } finally {
+      navigationLock.current = false;
+      setNavigating(false);
+    }
+  }
   return (
     <>
       <PageHeader
@@ -163,6 +242,18 @@ function ApplicationManagement() {
             </option>
           ))}
         </select>
+        <select
+          aria-label="Filtrar por mi voto"
+          value={myVote}
+          onChange={(e) => {
+            setOffset(0);
+            setMyVote(e.target.value);
+          }}
+        >
+          <option value="">Mi voto: todos</option>
+          <option value="sin_votar">Sin votar</option>
+          <option value="votado">Votados</option>
+        </select>
         <button className="rf-button" type="submit">
           Buscar
         </button>
@@ -180,13 +271,24 @@ function ApplicationManagement() {
                   <th>Período</th>
                   <th>Recibida</th>
                   <th>Estado</th>
+                  <th>Mi voto</th>
                 </tr>
               </thead>
               <tbody>
                 {entries.map((p) => (
                   <tr key={p.id}>
                     <td>
-                      <button onClick={() => setSelected(p)}>
+                      <button
+                        onClick={() => {
+                          setSelected(p);
+                          setNavigation({
+                            items: entries,
+                            offset,
+                            hasMore: resource.data?.hasMore ?? false,
+                          });
+                          setNavigationError('');
+                        }}
+                      >
                         {p.nombre_completo}
                       </button>
                       <small>{p.correo_institucional}</small>
@@ -196,6 +298,15 @@ function ApplicationManagement() {
                     <td>{dateLabel(p.created_at)}</td>
                     <td>
                       <Badge value={p.estado_postulacion} />
+                    </td>
+                    <td>
+                      <span className="rf-badge">
+                        {p.mi_voto_emitido === undefined
+                          ? 'No disponible'
+                          : p.mi_voto_emitido
+                            ? '✓ Votado'
+                            : 'Sin votar'}
+                      </span>
                     </td>
                   </tr>
                 ))}
@@ -260,60 +371,115 @@ function ApplicationManagement() {
       {selected && (
         <Modal
           title={selected.nombre_completo}
-          onClose={() => setSelected(null)}
+          onClose={() => {
+            if (canLeave()) setSelected(null);
+          }}
         >
-          <Badge value={selected.estado_postulacion} />
-          <dl className="rf-details">
-            <div>
-              <dt>Correo institucional</dt>
-              <dd>{selected.correo_institucional}</dd>
-            </div>
-            <div>
-              <dt>Carrera</dt>
-              <dd>{selected.carrera}</dd>
-            </div>
-            <div>
-              <dt>Campus</dt>
-              <dd>{selected.campus || 'Sin información'}</dd>
-            </div>
-            <div>
-              <dt>Edad</dt>
-              <dd>{selected.edad ?? 'Sin información'}</dd>
-            </div>
-            <div>
-              <dt>Año de ingreso</dt>
-              <dd>{selected.anio_ingreso ?? 'Sin información'}</dd>
-            </div>
-            <div>
-              <dt>Áreas de interés</dt>
-              <dd>
-                {[
-                  selected.area_interes1,
-                  selected.area_interes2,
-                  selected.area_interes3,
-                ]
-                  .filter(Boolean)
-                  .join(', ')}
-              </dd>
-            </div>
-          </dl>
-          {[
-            ['Motivación', selected.motivo_postulacion],
-            ['Idea de proyecto', selected.proyecto_idea],
-            ['Presentación', selected.pitch],
-          ].map(([label, value]) => (
-            <section key={label}>
-              <h3>{label}</h3>
-              <p className="rf-prose">{value || 'Sin información.'}</p>
-            </section>
-          ))}
-          <ApplicationActions
-            application={selected}
-            onChanged={() => {
-              setSelected(null);
-              resource.reload();
+          <nav
+            className="rf-application-nav"
+            aria-label="Navegar postulaciones"
+          >
+            <button
+              type="button"
+              className="rf-button"
+              disabled={
+                navigating || (selectedIndex <= 0 && navigation.offset === 0)
+              }
+              onClick={() => void navigate(-1)}
+            >
+              ← Anterior
+            </button>
+            <span>{navigating ? 'Cargando…' : 'Postulaciones filtradas'}</span>
+            <button
+              type="button"
+              className="rf-button"
+              disabled={
+                navigating ||
+                (selectedIndex === navigation.items.length - 1 &&
+                  !navigation.hasMore)
+              }
+              onClick={() => void navigate(1)}
+            >
+              Siguiente →
+            </button>
+          </nav>
+          {navigationError && (
+            <p className="rf-error" role="alert">
+              {navigationError}
+            </p>
+          )}
+          <div
+            key={selected.id}
+            ref={detail}
+            onChangeCapture={(event) => {
+              const form = (event.target as HTMLElement).closest('form');
+              if (form) form.dataset.dirty = 'true';
             }}
-          />
+          >
+            <Badge value={selected.estado_postulacion} />
+            <dl className="rf-details">
+              <div>
+                <dt>Correo institucional</dt>
+                <dd>{selected.correo_institucional}</dd>
+              </div>
+              <div>
+                <dt>Carrera</dt>
+                <dd>{selected.carrera}</dd>
+              </div>
+              <div>
+                <dt>Campus</dt>
+                <dd>{selected.campus || 'Sin información'}</dd>
+              </div>
+              <div>
+                <dt>Edad</dt>
+                <dd>{selected.edad ?? 'Sin información'}</dd>
+              </div>
+              <div>
+                <dt>Año de ingreso</dt>
+                <dd>{selected.anio_ingreso ?? 'Sin información'}</dd>
+              </div>
+              <div>
+                <dt>Áreas de interés</dt>
+                <dd>
+                  {[
+                    selected.area_interes1,
+                    selected.area_interes2,
+                    selected.area_interes3,
+                  ]
+                    .filter(Boolean)
+                    .join(', ')}
+                </dd>
+              </div>
+            </dl>
+            {[
+              ['Motivación', selected.motivo_postulacion],
+              ['Idea de proyecto', selected.proyecto_idea],
+              ['Presentación', selected.pitch],
+            ].map(([label, value]) => (
+              <section key={label}>
+                <h3>{label}</h3>
+                <p className="rf-prose">{value || 'Sin información.'}</p>
+              </section>
+            ))}
+            <ApplicationActions
+              application={selected}
+              onVoteSaved={() => {
+                setNavigation((previous) => ({
+                  ...previous,
+                  items: previous.items.map((item) =>
+                    item.id === selected.id
+                      ? { ...item, mi_voto_emitido: true }
+                      : item,
+                  ),
+                }));
+                resource.reload();
+              }}
+              onChanged={() => {
+                setSelected(null);
+                resource.reload();
+              }}
+            />
+          </div>
         </Modal>
       )}
       {form && (
