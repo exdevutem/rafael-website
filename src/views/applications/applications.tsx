@@ -390,7 +390,20 @@ function ApplicationManagement() {
                 disabled={navigating}
                 onClick={() => void navigate(-1)}
               >
-                <span aria-hidden="true">‹</span>
+                <svg
+                  viewBox="0 0 24 24"
+                  width="24"
+                  height="24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.5"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                  focusable="false"
+                >
+                  <polyline points="15 6 9 12 15 18" />
+                </svg>
               </button>
               <button
                 type="button"
@@ -400,7 +413,20 @@ function ApplicationManagement() {
                 disabled={navigating}
                 onClick={() => void navigate(1)}
               >
-                <span aria-hidden="true">›</span>
+                <svg
+                  viewBox="0 0 24 24"
+                  width="24"
+                  height="24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.5"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                  focusable="false"
+                >
+                  <polyline points="9 6 15 12 9 18" />
+                </svg>
               </button>
             </nav>
           }
