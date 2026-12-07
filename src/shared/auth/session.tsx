@@ -82,7 +82,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     };
     const timer = setInterval(() => {
       if (document.visibilityState === 'visible') void refresh();
-    }, 60000);
+    }, 5 * 60 * 1000);
     window.addEventListener('rafael-session-invalid', invalid);
     document.addEventListener('visibilitychange', visible);
     return () => {

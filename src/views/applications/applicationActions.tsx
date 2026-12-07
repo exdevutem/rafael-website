@@ -31,15 +31,16 @@ export default function ApplicationActions({
   onChanged: () => void;
 }) {
   const { can } = useSession();
+  const canReadOwnVote = can('votes.read_own');
   const ownLoad = useCallback(
     (signal: AbortSignal) =>
-      can('votes.read_own')
+      canReadOwnVote
         ? request<{ data: Vote | null }>(
             `/applications/${application.id}/my-vote`,
             { signal },
           )
         : Promise.resolve({ data: null }),
-    [application.id, can],
+    [application.id, canReadOwnVote],
   );
   const resultsLoad = useCallback(
     (signal: AbortSignal) =>
