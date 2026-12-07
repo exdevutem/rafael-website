@@ -58,6 +58,7 @@ export interface ClubEvent {
   estado: 'programado' | 'cancelado' | 'finalizado';
 }
 export interface Application {
+  mi_voto_emitido?: boolean;
   id: Id;
   periodo_id: Id;
   nombre_completo: string;

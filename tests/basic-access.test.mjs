@@ -59,7 +59,7 @@ test('initial 401 finishes loading even when invalidation supersedes refresh', a
 function load(file, mocks) {
   const filename = path.resolve(file);
   const source = ts.transpileModule(fs.readFileSync(filename, 'utf8'), {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true },
+    compilerOptions: { target: ts.ScriptTarget.ES2017, module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true },
   }).outputText;
   const testModule = { exports: {} };
   const realRequire = createRequire(filename);
@@ -204,4 +204,128 @@ test('session refresh preserves vote resource and draft; changed permissions or 
   allowed = true;
   const restored = render();
   assert.notEqual(render('2'), restored, 'another candidate must load its own vote');
+});
+
+
+for (const failure of ['network', 503, 401, 403]) {
+  test(`background session failure ${failure} preserves forms only for transient errors`, async () => {
+    const states = [], refs = [], effects = [];
+    let stateIndex = 0, refIndex = 0;
+    const browser = new EventTarget();
+    browser.location = { search: '' };
+    const previousWindow = global.window, previousDocument = global.document;
+    global.window = browser;
+    global.document = new EventTarget();
+    global.document.visibilityState = 'visible';
+    const { HttpError } = load('src/shared/services/authService.ts', {});
+    const session = { user: { id: '1' }, member: { id: '1' }, permissions: [], roles: [] };
+    let rejectWith = null;
+    const { SessionProvider } = load('src/shared/auth/session.tsx', {
+      react: {
+        createContext: () => ({ Provider: 'provider' }),
+        useContext: () => ({}),
+        useRef: (initial) => refs[refIndex++] ?? (refs[refIndex - 1] = { current: initial }),
+        useCallback: (fn) => fn,
+        useState: (initial) => {
+          const index = stateIndex++;
+          if (!(index in states)) states[index] = initial;
+          return [states[index], (value) => { states[index] = typeof value === 'function' ? value(states[index]) : value; }];
+        },
+        useEffect: (fn) => effects.push(fn),
+      },
+      'next/link': { __esModule: true, default: () => null },
+      'next/navigation': { usePathname: () => '/' },
+      '@/shared/services/authService': {
+        AUTH_URL: '', HttpError,
+        authRequest: async () => {
+          if (rejectWith) throw rejectWith;
+          return session;
+        },
+      },
+    });
+    const draft = React.createElement('textarea', { defaultValue: 'Mi borrador' });
+    const render = () => {
+      stateIndex = 0; refIndex = 0;
+      return SessionProvider({ children: draft });
+    };
+    let cleanup;
+    try {
+      render();
+      cleanup = effects[0]();
+      await new Promise((resolve) => setImmediate(resolve));
+      assert.equal(render().props.children[1], draft);
+      rejectWith = failure === 'network' ? new TypeError('Failed to fetch') : new HttpError(failure, 'FAILURE', 'Failed');
+      global.document.dispatchEvent(new Event('visibilitychange'));
+      await new Promise((resolve) => setImmediate(resolve));
+      const transient = failure === 'network' || failure === 503;
+      assert.equal(states[0], transient ? session : null);
+      if (transient) {
+        assert.equal(render().props.children[1], draft, 'same child position preserves mounted forms');
+        assert.ok(states[2]);
+        rejectWith = null;
+        global.document.dispatchEvent(new Event('visibilitychange'));
+        await new Promise((resolve) => setImmediate(resolve));
+        assert.equal(states[2], '');
+        assert.equal(render().props.children[1], draft);
+      }
+    } finally {
+      cleanup?.();
+      global.window = previousWindow;
+      global.document = previousDocument;
+    }
+  });
+}
+
+
+test('application requests send the personal vote filter and preserve its flag', async () => {
+  let requested;
+  const { getApplications } = load('src/shared/services/contentService.ts', {
+    './api': { request: async (url) => {
+      requested = url;
+      return { postulaciones: [{ id: '1', mi_voto_emitido: true }], totalPostulaciones: 1, hasMore: false };
+    } },
+  });
+  const page = await getApplications(undefined, 30, 30, 'pendiente', '5', 'Ana', 'sin_votar');
+  const params = new URLSearchParams(requested.split('?')[1]);
+  assert.equal(params.get('mi_voto'), 'sin_votar');
+  assert.equal(params.get('offset'), '30');
+  assert.equal(params.get('periodo_id'), '5');
+  assert.equal(page.postulaciones[0].mi_voto_emitido, true);
+});
+
+test('modal navigation changes candidate without closing and resets the candidate form key', async () => {
+  const first = { id: '1', nombre_completo: 'Ana', estado_postulacion: 'pendiente' };
+  const second = { id: '2', nombre_completo: 'Beto', estado_postulacion: 'pendiente' };
+  const states = []; let cursor = 0;
+  const { default: Applications } = load('src/views/applications/applications.tsx', {
+    react: { useCallback: (fn) => fn, useRef: () => ({ current: null }), useState: (initial) => {
+      const i = cursor++;
+      if (!(i in states)) states[i] = i === 7 ? first : i === 10 ? { items: [first, second], offset: 0, hasMore: false } : initial;
+      return [states[i], (value) => { states[i] = typeof value === 'function' ? value(states[i]) : value; }];
+    } },
+    './votingResults': { default: () => null }, './applicationActions': { default: () => null }, './periodForm': { default: () => null },
+    '@/shared/auth/session': { useSession: () => ({ can: () => true }) },
+    '@/shared/services/contentService': { getApplications: () => {}, getPeriods: () => {} },
+    '@/shared/hooks/useResource': { useResource: () => ({ data: null, reload: () => {} }) },
+    '@/shared/constants/content': { dateLabel: () => '' },
+    '@/shared/components/ui/ui': { ...ui, Modal: Panel, Badge: Panel, Notice: Panel },
+  });
+  const render = () => { cursor = 0; const root = Applications(); return root.type(root.props); };
+  function find(node, predicate) {
+    if (!node || typeof node !== 'object') return null;
+    if (predicate(node)) return node;
+    for (const child of React.Children.toArray(node.props?.children)) {
+      const match = find(child, predicate); if (match) return match;
+    }
+    return null;
+  }
+  const tree = render();
+  const nav = find(tree, (node) => node.type === 'nav');
+  const buttons = React.Children.toArray(nav.props.children).filter((node) => node.type === 'button');
+  assert.equal(buttons[0].props.disabled, true);
+  assert.equal(buttons[1].props.disabled, false);
+  buttons[1].props.onClick();
+  assert.equal(states[7].id, '2');
+  const next = render();
+  assert.ok(find(next, (node) => node.type === 'div' && String(node.key).includes('2')));
 });

@@ -26,9 +26,11 @@ interface Results {
 export default function ApplicationActions({
   application,
   onChanged,
+  onVoteSaved,
 }: {
   application: Application;
   onChanged: () => void;
+  onVoteSaved?: () => void;
 }) {
   const { can } = useSession();
   const canReadOwnVote = can('votes.read_own');
@@ -83,6 +85,7 @@ export default function ApplicationActions({
                     }),
                   () => {
                     setSuccess('Tu voto quedó guardado.');
+                    onVoteSaved?.();
                     own.reload();
                     results.reload();
                   },
@@ -105,8 +108,12 @@ export default function ApplicationActions({
           {results.data && (
             <>
               <p>
-                A favor: {results.data.a_favor} · En contra:{' '}
-                {results.data.en_contra}
+                A favor:{' '}
+                <strong className="rf-votes-for">{results.data.a_favor}</strong>{' '}
+                · En contra:{' '}
+                <strong className="rf-votes-against">
+                  {results.data.en_contra}
+                </strong>
               </p>
               {results.data.data.length === 0 && <p>Aún no hay votos.</p>}
               {results.data.data.map((v) => (
@@ -150,7 +157,7 @@ function VoteForm({
     });
   }
   return (
-    <form className="rf-form" onSubmit={submit}>
+    <form className="rf-form" aria-busy={busy} onSubmit={submit}>
       <h4>Tu voto</h4>
       <Field label="Decisión">
         <select
@@ -216,7 +223,11 @@ function Resolution({
     );
   }
   return (
-    <form className="rf-form rf-section-gap" onSubmit={submit}>
+    <form
+      className="rf-form rf-section-gap"
+      aria-busy={mutation.busy}
+      onSubmit={submit}
+    >
       <h3>Resolver postulación</h3>
       <Field label="Decisión final">
         <select name="decision">
@@ -287,7 +298,11 @@ function Conversion({ application }: { application: Application }) {
       </p>
     );
   return (
-    <form className="rf-form rf-section-gap" onSubmit={submit}>
+    <form
+      className="rf-form rf-section-gap"
+      aria-busy={mutation.busy}
+      onSubmit={submit}
+    >
       <h3>Convertir en miembro</h3>
       <Field label="Operación">
         <select value={mode} onChange={(e) => setMode(e.target.value)}>
