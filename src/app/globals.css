@@ -682,8 +682,8 @@ textarea::placeholder {
   width: 44px;
   height: 44px;
   border-radius: 50%;
-  border: 1px solid #79518a;
-  background: #201029;
+  border: 1px solid transparent;
+  background: transparent;
   color: #fff;
   padding: 0;
   box-sizing: border-box;
@@ -692,7 +692,7 @@ textarea::placeholder {
   justify-content: center;
   cursor: pointer;
   pointer-events: auto;
-  box-shadow: 0 4px 20px #0008;
+  box-shadow: none;
 }
 .rf-carousel-previous {
   left: -54px;
@@ -700,7 +700,7 @@ textarea::placeholder {
 .rf-carousel-next {
   right: -54px;
 }
-.rf-carousel-arrow:hover {
+.rf-carousel-arrow:hover:not(:disabled) {
   background: #51305e;
 }
 .rf-carousel-arrow:focus-visible {
