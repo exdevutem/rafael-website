@@ -117,10 +117,12 @@ export function Modal({
   title,
   children,
   onClose,
+  navigation,
 }: {
   title: string;
   children: ReactNode;
   onClose: () => void;
+  navigation?: ReactNode;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
@@ -135,16 +137,8 @@ export function Modal({
       previous?.focus();
     };
   }, []);
-  return (
-    <dialog
-      ref={ref}
-      className="rf-modal"
-      aria-labelledby="rf-modal-title"
-      onCancel={(event) => {
-        event.preventDefault();
-        onClose();
-      }}
-    >
+  const content = (
+    <>
       <header>
         <div>
           <span className="rf-eyebrow">RAFAEL · EXDEV</span>
@@ -159,6 +153,26 @@ export function Modal({
         </button>
       </header>
       {children}
+    </>
+  );
+  return (
+    <dialog
+      ref={ref}
+      className={navigation ? 'rf-modal rf-modal-carousel' : 'rf-modal'}
+      aria-labelledby="rf-modal-title"
+      onCancel={(event) => {
+        event.preventDefault();
+        onClose();
+      }}
+    >
+      {navigation ? (
+        <>
+          <div className="rf-modal rf-modal-carousel-panel">{content}</div>
+          {navigation}
+        </>
+      ) : (
+        content
+      )}
     </dialog>
   );
 }
